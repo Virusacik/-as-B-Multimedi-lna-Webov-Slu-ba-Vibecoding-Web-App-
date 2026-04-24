@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Neon FX Laboratórium</title>
+<style>
+  :root {
+    --bg: oklch(0.13 0.02 280);
+    --fg: oklch(0.95 0.02 280);
+    --muted: oklch(0.65 0.04 280);
+    --border: oklch(1 0 0 / 0.1);
+    --panel: oklch(0 0 0 / 0.4);
+    --pink: oklch(0.7 0.3 320);
+    --cyan: oklch(0.75 0.25 200);
+    --red: oklch(0.7 0.25 20);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+  .bg-grid {
+    position: fixed; inset: 0; opacity: 0.15; pointer-events: none;
+    background-image:
+      linear-gradient(oklch(0.7 0.2 320) 1px, transparent 1px),
+      linear-gradient(90deg, oklch(0.7 0.2 200) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+            mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  }
+  .glow1, .glow2 {
+    position: fixed; pointer-events: none; border-radius: 9999px;
+    filter: blur(80px); opacity: 0.3;
+  }
+  .glow1 { top: -160px; left: -160px; width: 500px; height: 500px; background: var(--pink); }
+  .glow2 { bottom: -160px; right: -160px; width: 600px; height: 600px; background: var(--cyan); }
+  .container { max-width: 1280px; margin: 0 auto; padding: 40px 24px; position: relative; }
+  header { text-align: center; margin-bottom: 32px; }
+  h1 {
+    font-size: clamp(40px, 6vw, 64px); font-weight: 900; letter-spacing: -0.02em;
+    background: linear-gradient(90deg, oklch(0.85 0.25 320), oklch(0.85 0.2 200));
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 20px oklch(0.7 0.3 320 / 0.5));
+  }
+  header p {
+    margin-top: 12px; font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.3em; color: var(--muted);
+  }
+  .grid { display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 1024px) { .grid { grid-template-columns: 1fr 320px; } }
+  .panel {
+    border-radius: 16px; border: 1px solid var(--border);
+    background: var(--panel); backdrop-filter: blur(20px);
+    padding: 16px; box-shadow: 0 0 60px oklch(0.7 0.3 320 / 0.15), inset 0 0 1px var(--cyan);
+  }
+  .controls { padding: 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 0 60px oklch(0.75 0.25 200 / 0.12); }
+  .drop {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 480px; border-radius: 12px; border: 2px dashed var(--border);
+    cursor: pointer; transition: all 0.2s; text-align: center;
+  }
+  .drop:hover { border-color: var(--cyan); background: oklch(1 0 0 / 0.05); }
+  .drop.dragging { border-color: oklch(0.8 0.25 320); background: oklch(0.7 0.3 320 / 0.1); }
+  .drop .ico { font-size: 72px; margin-bottom: 16px; animation: pulse 2s infinite;
+               filter: drop-shadow(0 0 20px oklch(0.8 0.25 200)); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+  .drop p { font-size: 20px; font-weight: 600; }
+  .drop small { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .canvas-wrap { position: relative; border-radius: 12px; overflow: hidden; background: black; }
+  canvas { display: block; width: 100%; height: auto; }
+  .compare-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .compare-divider { position: absolute; top: 0; bottom: 0; width: 2px; pointer-events: none;
+                     background: oklch(0.9 0.25 200); box-shadow: 0 0 12px oklch(0.85 0.25 200); }
+  .compare-slider { position: absolute; left: 16%; right: 16%; bottom: 16px; width: 68%;
+                    accent-color: oklch(0.8 0.25 200); }
+  .row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; padding: 8px 12px; border-radius: 8px; font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--fg);
+    transition: all 0.2s; text-align: center;
+  }
+  .btn:hover:not(:disabled) { background: oklch(1 0 0 / 0.1); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-pink {
+    border: none;
+    background: linear-gradient(90deg, oklch(0.7 0.3 320), oklch(0.7 0.25 280));
+    box-shadow: 0 0 20px oklch(0.7 0.3 320 / 0.5);
+  }
+  .btn-cyan {
+    border: none; width: 100%;
+    background: linear-gradient(90deg, oklch(0.75 0.25 200), oklch(0.7 0.25 180));
+    box-shadow: 0 0 20px oklch(0.75 0.25 200 / 0.5);
+  }
+  .btn-red {
+    width: 100%; border-color: oklch(0.7 0.25 20 / 0.5); color: oklch(0.85 0.2 20);
+  }
+  .btn-red:hover:not(:disabled) { background: oklch(0.7 0.25 20 / 0.15); }
+  .btn-full { width: 100%; }
+  .slider-row { display: flex; flex-direction: column; gap: 6px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 11px; }
+  .slider-head .lbl { text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .slider-head .val { font-family: ui-monospace, monospace; color: oklch(0.85 0.25 200); }
+  input[type=range] { width: 100%; accent-color: oklch(0.8 0.25 320); }
+  input[type=range]:disabled { opacity: 0.4; }
+  .stack { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+  footer { margin-top: 32px; text-align: center; font-size: 12px;
+           color: var(--muted); text-transform: uppercase; letter-spacing: 0.25em; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<a href="../index.html" id="backBtn" style="position:fixed;top:16px;left:16px;z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;border:1px solid oklch(1 0 0 / 0.15);background:oklch(0 0 0 / 0.5);backdrop-filter:blur(12px);color:oklch(0.95 0.02 280);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;text-decoration:none;box-shadow:0 0 20px oklch(0.7 0.3 320 / 0.3);transition:all 0.2s;">
+  <span style="font-size:16px;line-height:1;">←</span><span>Späť na portál</span>
+</a>
+<style>#backBtn:hover{background:oklch(0.7 0.3 320 / 0.2)!important;border-color:oklch(0.8 0.25 320)!important;}</style>
+
+<div class="bg-grid"></div>
+<div class="glow1"></div>
+<div class="glow2"></div>
+
+<div class="container">
+  <header>
+    <h1>NEON FX LAB</h1>
+    <p>Obrazové efekty v reálnom čase</p>
+  </header>
+
+  <div class="grid">
+    <div class="panel">
+      <label id="drop" class="drop">
+        <div class="ico">⚡</div>
+        <p>Pretiahni obrázok sem alebo klikni na nahranie</p>
+        <small>JPG · PNG</small>
+        <input id="fileInput" type="file" accept="image/*" class="hidden" />
+      </label>
+      <div id="canvasArea" class="hidden">
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="canvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel controls">
+      <div class="row">
+        <label class="btn btn-pink" style="cursor:pointer;">
+          Upload
+          <input id="fileInput2" type="file" accept="image/*" class="hidden" />
+        </label>
+        <button id="resetBtn" class="btn" disabled>Vynulovať</button>
+      </div>
+      <div id="sliders"></div>
+      <div class="stack">
+        <button id="compareBtn" class="btn btn-full" disabled>Zobraziť Pred / Po</button>
+        <button id="removeBtn" class="btn btn-red" disabled>Odstrániť obrázok</button>
+        <button id="downloadBtn" class="btn btn-cyan" disabled>Stiahnuť PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>Canvas API · Čisté pixely</footer>
+</div>
+
+<script>
+(function () {
+  const DEFAULTS = { brightness:100, contrast:100, blur:0, pixelate:0, glitch:0, rgbShift:0, neon:0 };
+  const SLIDERS = [
+    { key:'brightness', label:'Jas', min:0, max:200 },
+    { key:'contrast', label:'Kontrast', min:0, max:200 },
+    { key:'blur', label:'Rozostrenie', min:0, max:20 },
+    { key:'pixelate', label:'Pixelácia', min:0, max:95 },
+    { key:'glitch', label:'Glitch', min:0, max:60 },
+    { key:'rgbShift', label:'RGB posun', min:0, max:40 },
+    { key:'neon', label:'Neónová hrana', min:0, max:100 },
+  ];
+
+  let effects = { ...DEFAULTS };
+  let workCanvas = null;
+  let hasImage = false;
+  let showCompare = false;
+  let comparePct = 50;
+
+  const canvas = document.getElementById('canvas');
+  const canvasArea = document.getElementById('canvasArea');
+  const canvasWrap = document.getElementById('canvasWrap');
+  const drop = document.getElementById('drop');
+  const fileInput = document.getElementById('fileInput');
+  const fileInput2 = document.getElementById('fileInput2');
+  const resetBtn = document.getElementById('resetBtn');
+  const compareBtn = document.getElementById('compareBtn');
+  const removeBtn = document.getElementById('removeBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const slidersEl = document.getElementById('sliders');
+
+  // Build sliders
+  SLIDERS.forEach(s => {
+    const wrap = document.createElement('div');
+    wrap.className = 'slider-row';
+    wrap.innerHTML = `
+      <div class="slider-head">
+        <span class="lbl">${s.label}</span>
+        <span class="val" data-val="${s.key}">${effects[s.key]}</span>
+      </div>
+      <input type="range" min="${s.min}" max="${s.max}" value="${effects[s.key]}" data-key="${s.key}" disabled />
+    `;
+    slidersEl.appendChild(wrap);
+  });
+
+  function updateButtons() {
+    [resetBtn, compareBtn, removeBtn, downloadBtn].forEach(b => b.disabled = !hasImage);
+    document.querySelectorAll('input[type=range][data-key]').forEach(i => i.disabled = !hasImage);
+  }
+
+  function loadImage(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 1100;
+      const scale = Math.min(1, maxW / img.width);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const work = document.createElement('canvas');
+      work.width = w; work.height = h;
+      work.getContext('2d').drawImage(img, 0, 0, w, h);
+      workCanvas = work;
+      hasImage = true;
+      drop.classList.add('hidden');
+      canvasArea.classList.remove('hidden');
+      updateButtons();
+      render();
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+
+  function render() {
+    if (!workCanvas) return;
+    const w = workCanvas.width, h = workCanvas.height;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext('2d');
+
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const tctx = tmp.getContext('2d');
+    tctx.filter = `brightness(${effects.brightness}%) contrast(${effects.contrast}%) blur(${effects.blur}px)`;
+    const pix = effects.pixelate;
+    if (pix > 0) {
+      const sc = Math.max(0.01, 1 - pix / 100);
+      const sw = Math.max(1, Math.floor(w * sc));
+      const sh = Math.max(1, Math.floor(h * sc));
+      tctx.imageSmoothingEnabled = false;
+      const small = document.createElement('canvas');
+      small.width = sw; small.height = sh;
+      small.getContext('2d').drawImage(workCanvas, 0, 0, sw, sh);
+      tctx.drawImage(small, 0, 0, w, h);
+    } else {
+      tctx.drawImage(workCanvas, 0, 0);
+    }
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const shift = effects.rgbShift;
+    if (shift > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      const drawCh = (color, dx, dy) => {
+        const ch = document.createElement('canvas');
+        ch.width = w; ch.height = h;
+        const cctx = ch.getContext('2d');
+        cctx.drawImage(tmp, 0, 0);
+        const id = cctx.getImageData(0, 0, w, h);
+        const d = id.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (color !== 'r') d[i] = 0;
+          if (color !== 'g') d[i+1] = 0;
+          if (color !== 'b') d[i+2] = 0;
+        }
+        cctx.putImageData(id, 0, 0);
+        ctx.drawImage(ch, dx, dy);
+      };
+      drawCh('r', shift, 0); drawCh('g', 0, 0); drawCh('b', -shift, 0);
+      ctx.globalCompositeOperation = 'source-over';
+    } else {
+      ctx.drawImage(tmp, 0, 0);
+    }
+
+    const glitch = effects.glitch;
+    if (glitch > 0) {
+      const slices = Math.floor(glitch / 4) + 2;
+      for (let i = 0; i < slices; i++) {
+        const sy = Math.random() * h;
+        const sh = Math.random() * (glitch / 2) + 4;
+        const dx = (Math.random() - 0.5) * glitch * 2;
+        ctx.drawImage(tmp, 0, sy, w, sh, dx, sy, w, sh);
+      }
+    }
+
+    const neon = effects.neon;
+    if (neon > 0) {
+      const edge = document.createElement('canvas');
+      edge.width = w; edge.height = h;
+      const ectx = edge.getContext('2d');
+      ectx.drawImage(tmp, 0, 0);
+      const src = ectx.getImageData(0, 0, w, h);
+      const out = ectx.createImageData(w, h);
+      const s = src.data, o = out.data;
+      const gray = i => 0.299*s[i] + 0.587*s[i+1] + 0.114*s[i+2];
+      for (let y = 1; y < h-1; y++) {
+        for (let x = 1; x < w-1; x++) {
+          const i = (y*w + x) * 4;
+          const gx = -gray(i-4-w*4) - 2*gray(i-4) - gray(i-4+w*4)
+                    + gray(i+4-w*4) + 2*gray(i+4) + gray(i+4+w*4);
+          const gy = -gray(i-4-w*4) - 2*gray(i-w*4) - gray(i+4-w*4)
+                    + gray(i-4+w*4) + 2*gray(i+w*4) + gray(i+4+w*4);
+          const m = Math.min(255, Math.hypot(gx, gy));
+          const t = m > 40 ? 255 : 0;
+          o[i] = t; o[i+1] = (t*0.4)|0; o[i+2] = t; o[i+3] = t;
+        }
+      }
+      ectx.putImageData(out, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = neon / 100;
+      ctx.filter = `blur(${2 + neon/20}px)`;
+      ctx.drawImage(edge, 0, 0);
+      ctx.filter = 'none';
+      ctx.drawImage(edge, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    updateCompare();
+  }
+
+  function updateCompare() {
+    let overlay = canvasWrap.querySelector('.compare-overlay');
+    let divider = canvasWrap.querySelector('.compare-divider');
+    let slider = canvasWrap.querySelector('.compare-slider');
+    if (!showCompare || !workCanvas) {
+      overlay && overlay.remove();
+      divider && divider.remove();
+      slider && slider.remove();
+      return;
+    }
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.className = 'compare-overlay';
+      const img = document.createElement('img');
+      img.style.display = 'block';
+      img.style.maxWidth = 'none';
+      overlay.appendChild(img);
+      canvasWrap.appendChild(overlay);
+    }
+    if (!divider) {
+      divider = document.createElement('div');
+      divider.className = 'compare-divider';
+      canvasWrap.appendChild(divider);
+    }
+    if (!slider) {
+      slider = document.createElement('input');
+      slider.type = 'range'; slider.min = 0; slider.max = 100; slider.value = comparePct;
+      slider.className = 'compare-slider';
+      slider.addEventListener('input', e => { comparePct = +e.target.value; updateCompare(); });
+      canvasWrap.appendChild(slider);
+    }
+    const img = overlay.querySelector('img');
+    img.src = workCanvas.toDataURL();
+    img.style.width = canvas.offsetWidth + 'px';
+    img.style.height = canvas.offsetHeight + 'px';
+    overlay.style.width = comparePct + '%';
+    divider.style.left = comparePct + '%';
+  }
+
+  // Events
+  [fileInput, fileInput2].forEach(inp => {
+    inp.addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0];
+      if (f) loadImage(f);
+    });
+  });
+
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('dragging'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('dragging');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) loadImage(f);
+  });
+
+  document.querySelectorAll('input[type=range][data-key]').forEach(inp => {
+    inp.addEventListener('input', e => {
+      const k = e.target.dataset.key;
+      effects[k] = +e.target.value;
+      document.querySelector(`[data-val="${k}"]`).textContent = effects[k];
+      render();
+    });
+  });
+
+  resetBtn.addEventListener('click', () => {
+    effects = { ...DEFAULTS };
+    document.querySelectorAll('input[type=range][data-key]').forEach(i => {
+      i.value = effects[i.dataset.key];
+      document.querySelector(`[data-val="${i.dataset.key}"]`).textContent = effects[i.dataset.key];
+    });
+    render();
+  });
+
+  compareBtn.addEventListener('click', () => {
+    showCompare = !showCompare;
+    compareBtn.textContent = (showCompare ? 'Skryť' : 'Zobraziť') + ' Pred / Po';
+    updateCompare();
+  });
+
+  removeBtn.addEventListener('click', () => {
+    workCanvas = null; hasImage = false; showCompare = false;
+    compareBtn.textContent = 'Zobraziť Pred / Po';
+    effects = { ...DEFAULTS };
+    document.querySelectorAll('input[type=range][data-key]').forEach(i => {
+      i.value = effects[i.dataset.key];
+      document.querySelector(`[data-val="${i.dataset.key}"]`).textContent = effects[i.dataset.key];
+    });
+    canvasArea.classList.add('hidden');
+    drop.classList.remove('hidden');
+    fileInput.value = ''; fileInput2.value = '';
+    updateCompare();
+    updateButtons();
+  });
+
+  downloadBtn.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.download = 'neon-edit.png';
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  });
+
+  updateButtons();
+})();
+</script>
+</body>
+</html>
